@@ -9,14 +9,30 @@ const TINTS = ['bg-blush', 'bg-butter', 'bg-sage', 'bg-lavender']
 
 export default function Calendar({ birthdays, onPick }) {
   const today = new Date()
-  const year = today.getFullYear()
-  const [[month, dir], setMonth] = useState([today.getMonth() + 1, 0])
-  const go = (m) => setMonth([((m + 11) % 12) + 1, m > month ? 1 : -1])
+  const [[month, year, dir], setDate] = useState([today.getMonth() + 1, today.getFullYear(), 0])
+
+  const go = (nextMonth, nextYear = year) => {
+    let m = nextMonth
+    let y = nextYear
+    if (m > 12) {
+      m = 1
+      y += 1
+    } else if (m < 1) {
+      m = 12
+      y -= 1
+    }
+    const direction = y > year || (y === year && m > month) ? 1 : -1
+    setDate([m, y, direction])
+  }
 
   const blanks = new Date(year, month - 1, 1).getDay()
   const days = Array.from({ length: daysInMonth(month, year) }, (_, i) => i + 1)
-  const on = (day) => birthdays.filter((b) => b.birth_month === month && celebratedDay(b.birth_month, b.birth_day, year) === day)
-
+  const on = (day) =>
+    birthdays.filter(
+      (b) =>
+        b.birth_month === month &&
+        celebratedDay(b.birth_month, b.birth_day, year) === day
+    )
   return (
     <section className="card mx-auto max-w-2xl p-3 sm:p-6" aria-label="Birthday calendar">
       <Tape className="-left-4 -top-2 -rotate-[24deg]" color="bg-lavender/80" />
@@ -26,7 +42,7 @@ export default function Calendar({ birthdays, onPick }) {
         <button className="icon-btn" onClick={() => go(month - 1)} aria-label="Previous month"><ChevronLeft /></button>
         <label className="flex min-w-0 items-baseline gap-1 sm:gap-2">
           <span className="sr-only">Month</span>
-          <select value={month} onChange={(e) => go(Number(e.target.value))} className="cursor-pointer rounded-lg bg-transparent text-center font-hand text-3xl font-bold sm:text-4xl">
+          <select value={month} onChange={(e) => go(Number(e.target.value), year)} className="cursor-pointer rounded-lg bg-transparent text-center font-hand text-3xl font-bold sm:text-4xl">
             {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
           </select>
           <span className="font-hand text-xl text-ink/60 sm:text-2xl">{year}</span>
@@ -41,7 +57,7 @@ export default function Calendar({ birthdays, onPick }) {
       <div className="overflow-hidden py-2">
         <AnimatePresence mode="wait" initial={false} custom={dir}>
           <motion.div
-            key={month} custom={dir}
+            key={`${year}-${month}`} custom={dir}
             variants={{ in: (d) => ({ x: d * 40, opacity: 0 }), show: { x: 0, opacity: 1 }, out: (d) => ({ x: d * -40, opacity: 0 }) }}
             initial="in" animate="show" exit="out" transition={{ duration: 0.18 }}
             className="grid grid-cols-7 gap-1 sm:gap-2"
@@ -50,7 +66,10 @@ export default function Calendar({ birthdays, onPick }) {
             {days.map((day) => {
               const list = on(day)
               const has = list.length > 0
-              const isToday = day === today.getDate() && month === today.getMonth() + 1
+              const isToday =
+                day === today.getDate() &&
+                month === today.getMonth() + 1 &&
+                year === today.getFullYear()
               return (
                 <button
                   key={day}
