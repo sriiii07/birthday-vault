@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import PublicVault from './pages/PublicVault.jsx'
+import Admin from './pages/Admin.jsx'
 import { isConfigured } from './lib/supabase.js'
 
 export default function App() {
@@ -14,6 +15,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<PublicVault />} />
+      <Route path="/admin" element={<Admin />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
