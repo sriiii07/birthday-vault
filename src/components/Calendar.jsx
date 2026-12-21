@@ -28,11 +28,12 @@ export default function Calendar({ birthdays, onPick }) {
   const blanks = new Date(year, month - 1, 1).getDay()
   const days = Array.from({ length: daysInMonth(month, year) }, (_, i) => i + 1)
   const on = (day) =>
-    birthdays.filter(
-      (b) =>
-        b.birth_month === month &&
-        celebratedDay(b.birth_month, b.birth_day, year) === day
-    )
+  birthdays.filter(
+    (b) =>
+      b.birth_month === month &&
+      celebratedDay(b.birth_month, b.birth_day, year) === day &&
+      (!b.birth_year || b.birth_year === year)
+  )
   return (
     <section className="card mx-auto max-w-2xl p-3 sm:p-6" aria-label="Birthday calendar">
       <Tape className="-left-4 -top-2 -rotate-[24deg]" color="bg-lavender/80" />
