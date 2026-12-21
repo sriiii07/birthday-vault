@@ -10,6 +10,7 @@ const MONTHS = [
 const EMPTY_FORM = {
   id: null,
   name: '',
+  birth_year: ''
   birth_month: 1,
   birth_day: 1,
   secret_question: '',
@@ -119,6 +120,7 @@ export default function Admin() {
           p_name: form.name.trim(),
           p_birth_month: Number(form.birth_month),
           p_birth_day: Number(form.birth_day),
+          p_birth_year: form.birth_year ? Number(form.birth_year) : null,
           p_secret_question: form.secret_question.trim(),
           p_secret_answer: form.secret_answer.trim() || null,
           p_hint: form.hint.trim() || null,
@@ -368,7 +370,7 @@ export default function Admin() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="font-medium">Month</label>
                   <select
@@ -393,6 +395,18 @@ export default function Admin() {
                     className="mt-1 w-full rounded-lg border border-[#e3d7c8] px-3 py-2"
                   />
                 </div>
+                <div>
+  <label className="font-medium">Year</label>
+  <input
+    type="number"
+    min="2026"
+    max="2100"
+    placeholder="2027"
+    value={form.birth_year || ''}
+    onChange={(e) => setForm({ ...form, birth_year: e.target.value })}
+    className="mt-1 w-full rounded-lg border border-[#e3d7c8] px-3 py-2"
+  />
+</div>
               </div>
 
               <div>
