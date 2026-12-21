@@ -10,7 +10,7 @@ const MONTHS = [
 const EMPTY_FORM = {
   id: null,
   name: '',
-  birth_year: ''
+  birth_year: '',
   birth_month: 1,
   birth_day: 1,
   secret_question: '',
