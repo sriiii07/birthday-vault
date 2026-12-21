@@ -40,7 +40,7 @@ export default function PolaroidGallery({ photos }) {
   if (!photos.length) return null
   return (
     <section aria-label="Photos" className="my-10">
-      <h3 className="mb-5 text-center font-hand text-4xl font-bold">little memories</h3>
+      <h3 className="mb-5 text-center font-hand text-4xl font-bold">HBD!!!!</h3>
       <div className="flex flex-wrap items-start justify-center gap-6">
         {photos.map((p, i) => (
           <motion.button
