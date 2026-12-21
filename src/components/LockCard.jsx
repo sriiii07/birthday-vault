@@ -3,7 +3,7 @@ import { birthdayDate, formatBirthday, timeLeft } from '../utils/dateUtils.js'
 import { Tape } from './ui.jsx'
 
 export default function LockCard({ friend, onDone }) {
-  const target = birthdayDate(friend, new Date().getFullYear()).getTime()
+  const target = birthdayDate(friend).getTime()
   const [left, setLeft] = useState(() => timeLeft(target))
 
   useEffect(() => {
