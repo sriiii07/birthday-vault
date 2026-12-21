@@ -17,7 +17,13 @@ export default function PublicVault() {
   const load = useCallback(async () => {
     setError('')
     try {
-      setBirthdays(await run(supabase.from('public_birthdays_calendar').select('*').order('name')))
+      const raw = await run(supabase.from('public_birthdays_calendar').select('*').order('name'))
+      setBirthdays(
+        (raw || []).map((b, i) => ({
+          ...b,
+          name: `Secret Vault #${i + 1}`,
+        }))
+      )
     } catch {
       setError('The calendar couldn’t load. Check your internet and try again.')
     }
