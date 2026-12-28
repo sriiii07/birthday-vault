@@ -8,7 +8,7 @@ import LockCard from './LockCard.jsx'
 const NOPES = ['Nice try, imposter!', 'The cat says no.', 'Are you sure you’re you?', 'Hmm, suspicious… try again!', 'That’s not it, detective.']
 const random = (list) => list[Math.floor(Math.random() * list.length)]
 
-export default function SecretGate({ friend, cats, onUnlock, onClose }) {
+export default function SecretGate({ friend, cats, demo = false, onUnlock, onClose }) {
   const [locked, setLocked] = useState(() => isLocked(friend))
   const [answer, setAnswer] = useState('')
   const [showHint, setShowHint] = useState(false)
@@ -24,6 +24,29 @@ export default function SecretGate({ friend, cats, onUnlock, onClose }) {
   async function submit(e) {
     e.preventDefault()
     if (!answer.trim() || busy) return
+
+    if (demo) {
+      if (answer.trim().toLowerCase() === 'coffee') {
+        return onUnlock({
+          unlocked: true,
+          birthday: {
+            id: friend.id,
+            name: 'Demo Friend',
+            birth_month: friend.birth_month,
+            birth_day: friend.birth_day,
+            birth_year: friend.birth_year,
+            letter_message: 'Happy Birthday! 🎉 This is a live demo letter—create your own vault to lock letters, photos, and songs for your friends.',
+            song_type: 'none',
+            song_url: null,
+          },
+          photos: [],
+        })
+      }
+      setWrong({ text: random(NOPES.filter((n) => n !== wrong?.text)), image: null })
+      shake.start({ x: [0, -14, 14, -10, 10, -5, 0], transition: { duration: 0.45 } })
+      return input.current?.select()
+    }
+
     setBusy(true)
     setError('')
     const { data, error: err } = await supabase.rpc('verify_birthday_answer', {
@@ -35,6 +58,7 @@ export default function SecretGate({ friend, cats, onUnlock, onClose }) {
     if (data.unlocked) return onUnlock(data)
     if (data.reason === 'future_locked') return setError('This letter is still sealed. Check that your device’s date and time are right.')
     if (data.reason === 'not_found') return setError('This letter isn’t available any more.')
+    if (data.reason === 'rate_limited') return setError('Too many wrong guesses! Please wait 10 minutes and try again.')
     setWrong({ text: random(NOPES.filter((n) => n !== wrong?.text)), image: cats.length ? random(cats).image_url : null })
     shake.start({ x: [0, -14, 14, -10, 10, -5, 0], transition: { duration: 0.45 } })
     input.current?.select()

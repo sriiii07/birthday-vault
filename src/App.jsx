@@ -15,6 +15,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<PublicVault />} />
+      <Route path="/v/:slug" element={<PublicVault />} />
+      <Route path="/demo" element={<PublicVault demo />} />
       <Route path="/admin" element={<Admin />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
