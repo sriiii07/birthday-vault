@@ -23,12 +23,25 @@ const EMPTY_FORM = {
   force_unlock: false,
 }
 
+function makeSlug(email = '') {
+  const base = email.split('@')[0].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'vault'
+  const rand = Math.random().toString(36).slice(2, 6)
+  return `${base}-${rand}`
+}
+
 export default function Admin() {
   const [session, setSession] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [authMode, setAuthMode] = useState('password') // 'password' | 'magic'
   const [authError, setAuthError] = useState('')
+  const [authMsg, setAuthMsg] = useState('')
+
+  const [vault, setVault] = useState(null)
+  const [vaultTitle, setVaultTitle] = useState('')
+  const [vaultSubtitle, setVaultSubtitle] = useState('')
+  const [copied, setCopied] = useState(false)
 
   const [tab, setTab] = useState('birthdays')
   const [status, setStatus] = useState('')
@@ -58,7 +71,7 @@ export default function Admin() {
   }, [])
 
   useEffect(() => {
-    if (session) loadAll()
+    if (session) initUserVault(session.user)
   }, [session])
 
   useEffect(() => {
@@ -69,12 +82,47 @@ export default function Admin() {
     }
   }, [session, selectedBirthdayId])
 
-  async function loadAll() {
+  async function initUserVault(user) {
+    try {
+      let { data: existing, error } = await supabase
+        .from('vaults')
+        .select('*')
+        .eq('owner_id', user.id)
+        .maybeSingle()
+
+      if (error) throw error
+
+      if (!existing) {
+        const { data: created, error: createErr } = await supabase
+          .from('vaults')
+          .insert({
+            owner_id: user.id,
+            slug: makeSlug(user.email),
+            title: 'The Birthday Vault',
+            subtitle: 'A little corner of the internet, saved just for your day.',
+          })
+          .select()
+          .single()
+        if (createErr) throw createErr
+        existing = created
+      }
+
+      setVault(existing)
+      setVaultTitle(existing.title)
+      setVaultSubtitle(existing.subtitle)
+      await loadAll(user.id)
+    } catch (err) {
+      setStatus(`Error setting up vault: ${err.message}`)
+    }
+  }
+
+  async function loadAll(ownerId = session?.user?.id) {
+    if (!ownerId) return
     try {
       const [bData, sData, rData] = await Promise.all([
-        run(supabase.from('birthdays').select('*').order('birth_month').order('birth_day')),
-        run(supabase.from('stickers').select('*').order('created_at', { ascending: false })),
-        run(supabase.from('replies').select('*, birthdays(name)').order('created_at', { ascending: false })),
+        run(supabase.from('birthdays').select('*').eq('owner_id', ownerId).order('birth_month').order('birth_day')),
+        run(supabase.from('stickers').select('*').eq('owner_id', ownerId).order('created_at', { ascending: false })),
+        run(supabase.from('replies').select('*, birthdays(name)').eq('owner_id', ownerId).order('created_at', { ascending: false })),
       ])
       setBirthdays(bData || [])
       setStickers(sData || [])
@@ -96,17 +144,71 @@ export default function Admin() {
     }
   }
 
+  async function handleSaveVaultInfo(e) {
+    e.preventDefault()
+    if (!vault) return
+    setBusy(true)
+    try {
+      const updated = await run(
+        supabase
+          .from('vaults')
+          .update({ title: vaultTitle.trim() || 'The Birthday Vault', subtitle: vaultSubtitle.trim() })
+          .eq('id', vault.id)
+          .select()
+          .single()
+      )
+      setVault(updated)
+      setStatus('Vault settings saved!')
+    } catch (err) {
+      setStatus(`Could not update vault: ${err.message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function copyVaultLink() {
+    if (!vault) return
+    const url = `${window.location.origin}/v/${vault.slug}`
+    navigator.clipboard.writeText(url)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
   async function handleLogin(e) {
     e.preventDefault()
     setAuthError('')
+    setAuthMsg('')
     setBusy(true)
+    if (authMode === 'magic') {
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: `${window.location.origin}/admin` },
+      })
+      setBusy(false)
+      if (error) setAuthError(error.message)
+      else setAuthMsg('Check your email for the login link!')
+      return
+    }
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     setBusy(false)
     if (error) setAuthError(error.message)
   }
 
+  async function handleGoogleLogin() {
+    setAuthError('')
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/admin` },
+    })
+    if (error) setAuthError(error.message)
+  }
+
   async function handleLogout() {
     await supabase.auth.signOut()
+    setVault(null)
+    setBirthdays([])
+    setStickers([])
+    setReplies([])
   }
 
   async function handleSaveBirthday(e) {
@@ -114,7 +216,7 @@ export default function Admin() {
     setBusy(true)
     setStatus('')
     try {
-      await run(
+      const savedId = await run(
         supabase.rpc('admin_upsert_birthday', {
           p_id: form.id,
           p_name: form.name.trim(),
@@ -131,6 +233,13 @@ export default function Admin() {
           p_force_unlock: form.force_unlock,
         })
       )
+      // Attach owner_id and vault_id so RLS and /v/:slug link it properly
+      if (savedId && vault) {
+        await supabase
+          .from('birthdays')
+          .update({ owner_id: session.user.id, vault_id: vault.id })
+          .eq('id', savedId)
+      }
       setForm(EMPTY_FORM)
       setStatus('Saved birthday ✨')
       await loadAll()
@@ -216,7 +325,7 @@ export default function Admin() {
 
   async function handleUploadSticker(e) {
     const file = e.target.files?.[0]
-    if (!file) return
+    if (!file || !vault) return
     setBusy(true)
     try {
       const image_url = await uploadFile('stickers', file, stickerCategory)
@@ -225,6 +334,8 @@ export default function Admin() {
           image_url,
           label: stickerLabel.trim(),
           category: stickerCategory,
+          owner_id: session.user.id,
+          vault_id: vault.id,
         })
       )
       setStickerLabel('')
@@ -270,52 +381,79 @@ export default function Admin() {
   if (!session) {
     return (
       <main className="mx-auto flex min-h-screen max-w-sm items-center px-4">
-        <form
-          onSubmit={handleLogin}
-          className="w-full rounded-2xl border border-amber-200/80 bg-[#fffdf9] p-6 shadow-md"
-        >
-          <h1 className="font-hand text-4xl text-center text-[#3e322c]">Vault Keeper</h1>
-          <p className="mt-1 text-center text-sm text-[#6d5c53]">Admin access only</p>
-
-          <label className="mt-5 block text-sm font-medium">Email</label>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-[#e3d7c8] bg-white px-3 py-2 text-sm outline-none focus:border-[#d98a6c]"
-          />
-
-          <label className="mt-3 block text-sm font-medium">Password</label>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-[#e3d7c8] bg-white px-3 py-2 text-sm outline-none focus:border-[#d98a6c]"
-          />
-
-          {authError && <p className="mt-3 text-sm text-rose-600">{authError}</p>}
+        <div className="w-full rounded-2xl border border-amber-200/80 bg-[#fffdf9] p-6 shadow-md">
+          <h1 className="text-center font-hand text-4xl text-[#3e322c]">Vault Keeper</h1>
+          <p className="mt-1 text-center text-sm text-[#6d5c53]">Create or manage your Birthday Vault</p>
 
           <button
-            type="submit"
-            disabled={busy}
-            className="mt-5 w-full rounded-lg bg-[#d98a6c] py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+            type="button"
+            onClick={handleGoogleLogin}
+            className="mt-5 w-full rounded-lg border border-[#dfd2c0] bg-white py-2 text-sm font-semibold hover:bg-[#f7f1e8]"
           >
-            {busy ? 'Signing in…' : 'Sign In'}
+            Continue with Google
           </button>
-        </form>
+
+          <div className="my-4 flex items-center gap-2 text-xs text-[#6d5c53]">
+            <div className="h-px flex-1 bg-[#e5d9c8]" />
+            <span>or</span>
+            <div className="h-px flex-1 bg-[#e5d9c8]" />
+          </div>
+
+          <form onSubmit={handleLogin}>
+            <label className="block text-sm font-medium">Email</label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-[#e3d7c8] bg-white px-3 py-2 text-sm outline-none focus:border-[#d98a6c]"
+            />
+
+            {authMode === 'password' && (
+              <>
+                <label className="mt-3 block text-sm font-medium">Password</label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[#e3d7c8] bg-white px-3 py-2 text-sm outline-none focus:border-[#d98a6c]"
+                />
+              </>
+            )}
+
+            {authError && <p className="mt-3 text-sm text-rose-600">{authError}</p>}
+            {authMsg && <p className="mt-3 text-sm text-emerald-700">{authMsg}</p>}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="mt-4 w-full rounded-lg bg-[#d98a6c] py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+            >
+              {busy ? 'Please wait…' : authMode === 'magic' ? 'Send Magic Link' : 'Sign In'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => { setAuthMode(authMode === 'password' ? 'magic' : 'password'); setAuthError(''); setAuthMsg('') }}
+            className="mt-3 w-full text-center text-xs underline decoration-dashed underline-offset-4 text-[#6d5c53]"
+          >
+            {authMode === 'password' ? 'Use email magic link instead' : 'Use password instead'}
+          </button>
+        </div>
       </main>
     )
   }
 
   const unreadCount = replies.filter((r) => !r.is_read).length
+  const shareUrl = vault ? `${window.location.origin}/v/${vault.slug}` : ''
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 text-[#3e322c]">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5d9c8] pb-4">
         <div>
-          <h1 className="font-hand text-4xl">The Birthday Vault — Admin</h1>
+          <h1 className="font-hand text-4xl">The Birthday Vault — Dashboard</h1>
           <p className="text-sm text-[#6d5c53]">Signed in as {session.user.email}</p>
         </div>
         <button
@@ -325,6 +463,55 @@ export default function Admin() {
           Sign Out
         </button>
       </header>
+
+      {vault && (
+        <section className="mt-5 rounded-2xl border border-[#e5d9c8] bg-[#fffdf9] p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#6d5c53]">Your Shareable Vault Link</p>
+              <p className="truncate text-sm font-medium">{shareUrl}</p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={copyVaultLink}
+                className="rounded-lg bg-[#d98a6c] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+              >
+                {copied ? 'Copied! ✨' : 'Copy Link'}
+              </button>
+              <a
+                href={`/v/${vault.slug}`}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-lg border border-[#dfd2c0] bg-white px-3 py-1.5 text-xs hover:bg-[#f7f1e8]"
+              >
+                Open Vault
+              </a>
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveVaultInfo} className="mt-3 flex flex-wrap gap-2 text-sm">
+            <input
+              value={vaultTitle}
+              onChange={(e) => setVaultTitle(e.target.value)}
+              placeholder="Vault Title"
+              className="rounded-lg border border-[#e3d7c8] bg-white px-3 py-1.5"
+            />
+            <input
+              value={vaultSubtitle}
+              onChange={(e) => setVaultSubtitle(e.target.value)}
+              placeholder="Subtitle"
+              className="min-w-[200px] flex-1 rounded-lg border border-[#e3d7c8] bg-white px-3 py-1.5"
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded-lg border border-[#dfd2c0] bg-white px-3 py-1.5 text-xs font-medium hover:bg-[#f7f1e8]"
+            >
+              Save Title
+            </button>
+          </form>
+        </section>
+      )}
 
       <nav className="mt-5 flex flex-wrap gap-2">
         {[
@@ -396,17 +583,17 @@ export default function Admin() {
                   />
                 </div>
                 <div>
-  <label className="font-medium">Year</label>
-  <input
-    type="number"
-    min="2026"
-    max="2100"
-    placeholder="2027"
-    value={form.birth_year || ''}
-    onChange={(e) => setForm({ ...form, birth_year: e.target.value })}
-    className="mt-1 w-full rounded-lg border border-[#e3d7c8] px-3 py-2"
-  />
-</div>
+                  <label className="font-medium">Year</label>
+                  <input
+                    type="number"
+                    min="1900"
+                    max="2100"
+                    placeholder="2027"
+                    value={form.birth_year || ''}
+                    onChange={(e) => setForm({ ...form, birth_year: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-[#e3d7c8] px-3 py-2"
+                  />
+                </div>
               </div>
 
               <div>
@@ -533,7 +720,8 @@ export default function Admin() {
                 <div>
                   <p className="font-semibold">{b.name}</p>
                   <p className="text-xs text-[#6d5c53]">
-                    {MONTHS[b.birth_month - 1]} {b.birth_day} ·{' '}
+                    {MONTHS[b.birth_month - 1]} {b.birth_day}
+                    {b.birth_year ? ` ${b.birth_year}` : ''} ·{' '}
                     {b.is_published ? 'Published' : 'Draft'}
                     {b.force_unlock ? ' · Force Unlocked' : ''}
                   </p>
@@ -546,6 +734,7 @@ export default function Admin() {
                         name: b.name,
                         birth_month: b.birth_month,
                         birth_day: b.birth_day,
+                        birth_year: b.birth_year || '',
                         secret_question: b.secret_question,
                         secret_answer: '',
                         hint: b.hint || '',
