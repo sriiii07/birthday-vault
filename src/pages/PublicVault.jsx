@@ -37,8 +37,9 @@ const DEMO_BIRTHDAYS = [
 export default function PublicVault({ demo = false }) {
   const { slug } = useParams()
   const isDemo = demo || !slug
+
   const [vault, setVault] = useState(
-    demo
+    isDemo
       ? {
           title: 'Demo Birthday Vault',
           subtitle: 'Try it out! No account needed.',
@@ -48,7 +49,7 @@ export default function PublicVault({ demo = false }) {
           subtitle: 'A little corner of the internet, saved just for your day.',
         }
   )
-  const [birthdays, setBirthdays] = useState(demo ? DEMO_BIRTHDAYS : null)
+  const [birthdays, setBirthdays] = useState(isDemo ? DEMO_BIRTHDAYS : null)
   const [stickers, setStickers] = useState([])
   const [error, setError] = useState('')
   const [view, setView] = useState(null)
@@ -56,13 +57,8 @@ export default function PublicVault({ demo = false }) {
   const close = () => setView(null)
 
   const load = useCallback(async () => {
-    if (demo) return
-    if (!slug) {
-      setBirthdays([])
-      return
-    }
+    if (isDemo) return
     setError('')
-    // ...rest of load stays the same
     try {
       let query = supabase
         .from('public_birthdays_calendar')
@@ -102,7 +98,7 @@ export default function PublicVault({ demo = false }) {
     } catch {
       setError('The calendar couldn’t load. Check your internet and try again.')
     }
-  }, [slug, demo])
+  }, [slug, isDemo])
 
   useEffect(() => {
     load()
@@ -123,23 +119,15 @@ export default function PublicVault({ demo = false }) {
         </p>
 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-          {!demo && !slug && (
-            <Link
-              to="/demo"
-              className="rounded-full bg-[#d98a6c] px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
-            >
-              Try Demo ✨
-            </Link>
-          )}
           <Link
             to="/admin"
             className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
-              demo
+              isDemo
                 ? 'bg-[#d98a6c] text-white shadow-sm hover:opacity-90'
                 : 'border border-[#dfd2c0] bg-white text-[#3e322c] hover:bg-[#f7f1e8]'
             }`}
           >
-            {demo ? 'Create Your Own Vault' : 'Create / Manage Vault'}
+            {isDemo ? 'Create Your Own Vault' : 'Create / Manage Vault'}
           </Link>
           {demo && (
             <Link
@@ -152,7 +140,7 @@ export default function PublicVault({ demo = false }) {
         </div>
       </header>
 
-      {demo && showGuide && (
+      {isDemo && showGuide && (
         <section className="mx-auto mb-6 max-w-2xl rounded-2xl border border-amber-200 bg-[#fffdf9] p-4 shadow-sm sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <h2 className="font-hand text-2xl font-bold text-[#3e322c]">How to try this demo</h2>
@@ -197,7 +185,7 @@ export default function PublicVault({ demo = false }) {
           <SecretGate
             key={view.friend.id}
             friend={view.friend}
-            demo={demo}
+            demo={isDemo}
             onClose={close}
             cats={stickers.filter((s) => s.category === 'error_cat')}
             onUnlock={(data) => setView({ type: 'letter', data })}
