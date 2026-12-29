@@ -31,11 +31,17 @@ export default function SecretGate({ friend, cats, demo = false, onUnlock, onClo
           unlocked: true,
           birthday: {
             id: friend.id,
-            name: 'Demo Friend',
+            name: 'Fellow Detective',
             birth_month: friend.birth_month,
             birth_day: friend.birth_day,
             birth_year: friend.birth_year,
-            letter_message: 'Happy Birthday! 🎉 This is a live demo letter—create your own vault to lock letters, photos, and songs for your friends.',
+            letter_message: `Happy Birthday, Mystery Human! 🎉
+
+If you're reading this, you successfully cracked the world's easiest riddle ("coffee").
+
+I built The Birthday Vault so friend groups can lock real letters, Polaroid memories, and songs behind a countdown timer and a secret inside joke—no peeking before the day arrives, and no spoilers in DevTools.
+
+Want to make one for your friends? Close this letter, hit "Create Your Own Vault," and lock your first envelope in under a minute. ☕💌`,
             song_type: 'none',
             song_url: null,
           },
