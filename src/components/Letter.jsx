@@ -59,7 +59,7 @@ export default function Letter({ data, decor, onClose, preview = false }) {
 
         <MusicPlayer type={b.song_type} url={b.song_url} />
         <PolaroidGallery photos={photos} />
-        <ReplyBox birthdayId={b.id} defaultName={b.name} preview={preview} />
+        <ReplyBox birthdayId={b.id} defaultName={b.name} preview={preview || b.id === 'demo-unlocked'} />
       </motion.article>
     </motion.div>,
     document.body,
