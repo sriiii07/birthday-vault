@@ -35,7 +35,6 @@ const DEMO_BIRTHDAYS = [
 ]
 
 export default function PublicVault({ demo = false }) {
-  export default function PublicVault({ demo = false }) {
   const { slug } = useParams()
   const isDemo = demo || !slug
   const [vault, setVault] = useState(
