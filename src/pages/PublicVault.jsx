@@ -56,7 +56,12 @@ export default function PublicVault({ demo = false }) {
 
   const load = useCallback(async () => {
     if (demo) return
+    if (!slug) {
+      setBirthdays([])
+      return
+    }
     setError('')
+    // ...rest of load stays the same
     try {
       let query = supabase
         .from('public_birthdays_calendar')
