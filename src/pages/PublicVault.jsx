@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import { run, supabase } from '../lib/supabase.js'
 import Calendar from '../components/Calendar.jsx'
@@ -40,7 +40,7 @@ export default function PublicVault({ demo = false }) {
     demo
       ? {
           title: 'Demo Birthday Vault',
-          subtitle: 'Try tapping Jan 1 (unlocked) or Dec 31 next year (countdown)!',
+          subtitle: 'Try it out! No account needed.',
         }
       : {
           title: 'The Birthday Vault',
@@ -51,6 +51,7 @@ export default function PublicVault({ demo = false }) {
   const [stickers, setStickers] = useState([])
   const [error, setError] = useState('')
   const [view, setView] = useState(null)
+  const [showGuide, setShowGuide] = useState(true)
   const close = () => setView(null)
 
   const load = useCallback(async () => {
@@ -88,7 +89,6 @@ export default function PublicVault({ demo = false }) {
         }))
       )
 
-      // stickers are decoration: the site works without them
       let stickerQuery = supabase.from('stickers').select('id,image_url,category')
       if (vaultId) stickerQuery = stickerQuery.eq('vault_id', vaultId)
       const { data } = await stickerQuery
@@ -110,12 +110,69 @@ export default function PublicVault({ demo = false }) {
 
   return (
     <main className="mx-auto overflow-x-clip px-3 pb-16 pt-10 sm:pt-14">
-      <header className="mb-8 text-center">
+      <header className="mb-6 text-center">
         <h1 className="font-hand text-5xl font-bold sm:text-6xl">{vault.title}</h1>
         <p className="mx-auto mt-2 max-w-xs text-sm font-semibold text-ink/75 sm:max-w-none sm:text-base">
           {vault.subtitle}
         </p>
+
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          {!demo && !slug && (
+            <Link
+              to="/demo"
+              className="rounded-full bg-[#d98a6c] px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
+            >
+              Try Demo ✨
+            </Link>
+          )}
+          <Link
+            to="/admin"
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+              demo
+                ? 'bg-[#d98a6c] text-white shadow-sm hover:opacity-90'
+                : 'border border-[#dfd2c0] bg-white text-[#3e322c] hover:bg-[#f7f1e8]'
+            }`}
+          >
+            {demo ? 'Create Your Own Vault' : 'Create / Manage Vault'}
+          </Link>
+          {demo && (
+            <Link
+              to="/"
+              className="rounded-full border border-[#dfd2c0] bg-white px-4 py-1.5 text-sm font-semibold text-[#3e322c] hover:bg-[#f7f1e8]"
+            >
+              Back Home
+            </Link>
+          )}
+        </div>
       </header>
+
+      {demo && showGuide && (
+        <section className="mx-auto mb-6 max-w-2xl rounded-2xl border border-amber-200 bg-[#fffdf9] p-4 shadow-sm sm:p-5">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="font-hand text-2xl font-bold text-[#3e322c]">How to try this demo</h2>
+            <button
+              onClick={() => setShowGuide(false)}
+              className="rounded-md px-2 py-0.5 text-xs font-semibold text-ink/60 hover:bg-[#f7f1e8]"
+            >
+              Hide
+            </button>
+          </div>
+          <ol className="mt-2 list-inside list-decimal space-y-1.5 text-sm text-[#3e322c]">
+            <li>
+              Use the calendar arrows to go to <strong>January {DEMO_YEAR}</strong> and tap{' '}
+              <strong>Jan 1</strong>.
+            </li>
+            <li>
+              Type <code className="rounded bg-amber-100 px-1.5 py-0.5 font-bold">coffee</code> as
+              the secret answer to open the sample letter.
+            </li>
+            <li>
+              Want to see the lock screen? Go to <strong>December {DEMO_YEAR + 1}</strong> and tap{' '}
+              <strong>Dec 31</strong> for the live countdown.
+            </li>
+          </ol>
+        </section>
+      )}
 
       <ErrorNote onRetry={load}>{error}</ErrorNote>
       {birthdays ? <Calendar birthdays={birthdays} onPick={pick} /> : !error && <EnvelopeLoader />}
